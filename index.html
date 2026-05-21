@@ -1,0 +1,340 @@
+<!--
+  Copyright (c) 2026 Alan Miller
+  Released under the MIT License
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Relationshapez: Chaos Game</title>
+<style>
+:root{
+  --gw-blue:#033C5A;
+  --gw-buff:#D6BF91;
+  --gw-light:#7FBAE3;
+  --bg:#F7F5F0;
+  --panel:#FFFFFF;
+  --line:#D7DDE4;
+  --text:#1F2937;
+  --muted:#6B7280;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overscroll-behavior:none}
+body{padding:10px}
+.app{max-width:760px;margin:0 auto;display:grid;gap:10px}
+.panel{background:var(--panel);border-radius:18px;padding:12px;box-shadow:0 4px 18px rgba(0,0,0,.08)}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{border:0;background:var(--gw-blue);color:#fff;padding:10px 14px;border-radius:12px;font-weight:800;cursor:pointer;min-height:42px;touch-action:manipulation}
+.btn.secondary{background:var(--gw-buff);color:var(--gw-blue)}
+.btn:active{transform:scale(.98)}
+.points{font-weight:800;color:var(--gw-blue);margin-left:auto;white-space:nowrap}
+.controls{display:grid;grid-template-columns:1fr;gap:10px}
+.field-grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 10px;align-items:center}
+.r-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 10px;align-items:center}
+label{font-weight:800;color:var(--gw-blue)}
+input[type="number"]{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font:inherit;font-weight:700;background:#fff;color:var(--text)}
+input[type="number"]:focus{outline:none;border-color:var(--gw-blue);box-shadow:0 0 0 3px rgba(3,60,90,.10)}
+input[type="range"]{width:100%;accent-color:var(--gw-blue);min-height:34px}
+.canvas-wrap{position:relative;touch-action:none;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:radial-gradient(circle at 20% 20%, rgba(214,191,145,.22), transparent 34%), linear-gradient(180deg, #ffffff 0%, #fbfaf6 100%)}
+canvas{display:block;width:100%;height:min(68vh,590px);min-height:380px;touch-action:none}
+.zoom-note{position:absolute;right:10px;bottom:10px;background:rgba(255,255,255,.88);border:1px solid rgba(3,60,90,.12);border-radius:999px;padding:6px 10px;color:var(--muted);font-size:.75rem;font-weight:700;pointer-events:none;opacity:0;transition:opacity .2s ease}
+.zoom-note.show{opacity:1}
+@media (min-width:700px){.controls{grid-template-columns:1fr 1fr}.span{grid-column:1/-1}}
+@media (max-width:430px){body{padding:8px}.panel{padding:10px;border-radius:16px}.btn{padding:10px 12px}.topbar{align-items:flex-start}.points{width:100%;margin-left:0}.r-row{grid-template-columns:auto minmax(0,1fr);}.r-row .btn{grid-column:2}.field-grid{grid-template-columns:54px minmax(0,1fr)}canvas{height:62vh;min-height:330px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="panel topbar">
+    <div class="btn-row">
+      <button id="animateBtn" class="btn" type="button">Animate</button>
+      <button id="resetBtn" class="btn secondary" type="button">Reset</button>
+    </div>
+    <div id="pointCount" class="points">0 points</div>
+  </div>
+
+  <div class="panel controls" aria-label="Controls">
+    <div class="field-grid">
+      <label for="nInput">N</label>
+      <input id="nInput" type="number" min="3" max="24" step="1" value="5" inputmode="numeric" />
+    </div>
+    <div class="r-row">
+      <label for="rInput">r</label>
+      <input id="rInput" type="number" min="0.01" max="0.99" step="0.001" value="0.618034" inputmode="decimal" />
+      <button id="optimalBtn" class="btn secondary" type="button">Optimal</button>
+    </div>
+    <div class="field-grid">
+      <label for="speedSlider">Speed</label>
+      <input id="speedSlider" type="range" min="1" max="100" value="55" />
+    </div>
+    <div class="field-grid">
+      <label for="sizeSlider">Point</label>
+      <input id="sizeSlider" type="range" min="0.25" max="5" step="0.05" value="1.25" />
+    </div>
+  </div>
+
+  <div class="panel">
+    <div id="canvasWrap" class="canvas-wrap" aria-label="Chaos game drawing canvas">
+      <canvas id="canvas"></canvas>
+      <div id="zoomNote" class="zoom-note">paused zoom</div>
+    </div>
+  </div>
+</div>
+<script>
+(()=>{
+'use strict';
+const GW_BLUE = '#033C5A';
+const GW_BUFF = '#D6BF91';
+const GW_BUFF_DARK = '#9C7A3E';
+const GW_LIGHT = '#7FBAE3';
+const BG = '#FFFCF6';
+
+const canvas = document.getElementById('canvas');
+const wrap = document.getElementById('canvasWrap');
+const ctx = canvas.getContext('2d', { alpha:false });
+const nInput = document.getElementById('nInput');
+const rInput = document.getElementById('rInput');
+const optimalBtn = document.getElementById('optimalBtn');
+const animateBtn = document.getElementById('animateBtn');
+const resetBtn = document.getElementById('resetBtn');
+const speedSlider = document.getElementById('speedSlider');
+const sizeSlider = document.getElementById('sizeSlider');
+const pointCount = document.getElementById('pointCount');
+const zoomNote = document.getElementById('zoomNote');
+
+let cssW=0, cssH=0, dpr=1;
+let running=false, raf=0;
+let vertices=[];
+let current={x:0,y:0};
+let points=[];
+let lastRenderIndex=0;
+let slowPhase=0, slowTimer=0, pendingVertex=-1;
+let highlights=[];
+let view={scale:1, tx:0, ty:0};
+let pointerState={dragging:false, lastX:0, lastY:0, pointers:new Map(), pinchDist:0, pinchScale:1, pinchCenter:null};
+
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+function getN(){return clamp(Math.round(Number(nInput.value)||3),3,24);}
+function getR(){return clamp(Number(rInput.value)||0.5,0.01,0.99);}
+function isSlow(){return Number(speedSlider.value)<=1;}
+function pointRadius(){return Math.max(0.12, Number(sizeSlider.value)/Math.max(1,dpr));}
+function setPointText(){const n=points.length;pointCount.textContent=n.toLocaleString()+` point${n===1?'':'s'}`;}
+
+function optimalRatio(n){
+  const m=((n%4)+4)%4;
+  if(m===0) return 1/(1+Math.tan(Math.PI/n));
+  if(m===2) return 1/(1+Math.sin(Math.PI/n));
+  return 1/(1+2*Math.sin(Math.PI/(2*n)));
+}
+function makeVertices(n){
+  const out=[];
+  const start=-Math.PI/2;
+  for(let i=0;i<n;i++){
+    const a=start+i*2*Math.PI/n;
+    out.push({x:Math.cos(a),y:Math.sin(a)});
+  }
+  return out;
+}
+function randomStart(){return {x:(Math.random()-.5)*.16,y:(Math.random()-.5)*.16};}
+function baseScale(){return Math.min(cssW,cssH)*0.43;}
+function worldToScreen(p){
+  const s=baseScale()*view.scale;
+  return {x:cssW/2+view.tx+p.x*s, y:cssH/2+view.ty+p.y*s};
+}
+function screenToWorld(x,y){
+  const s=baseScale()*view.scale;
+  return {x:(x-cssW/2-view.tx)/s, y:(y-cssH/2-view.ty)/s};
+}
+function resetView(){view={scale:1,tx:0,ty:0};zoomNote.classList.remove('show');}
+
+function resizeCanvas(){
+  const rect=canvas.getBoundingClientRect();
+  dpr=Math.max(1,Math.min(3,window.devicePixelRatio||1));
+  cssW=Math.max(280,rect.width); cssH=Math.max(280,rect.height);
+  canvas.width=Math.round(cssW*dpr); canvas.height=Math.round(cssH*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  renderAll();
+}
+function clear(){ctx.fillStyle=BG;ctx.fillRect(0,0,cssW,cssH);}
+function drawPolygon(){
+  if(!vertices.length)return;
+  ctx.save();
+  const verts=vertices.map(worldToScreen);
+  ctx.lineWidth=2;
+  ctx.strokeStyle='rgba(3,60,90,.17)';
+  ctx.fillStyle='rgba(214,191,145,.08)';
+  ctx.beginPath();ctx.moveTo(verts[0].x,verts[0].y);
+  for(let i=1;i<verts.length;i++)ctx.lineTo(verts[i].x,verts[i].y);
+  ctx.closePath();ctx.fill();ctx.stroke();
+  for(const p of verts){
+    ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fillStyle=GW_BLUE;ctx.fill();
+    ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawPointWorld(p,color=GW_BLUE,r=pointRadius()){
+  const q=worldToScreen(p);
+  ctx.fillStyle=color;
+  if(r<0.55){
+    const side=Math.max(1/dpr,r*2);
+    ctx.fillRect(q.x-side/2,q.y-side/2,side,side);
+  }else{
+    ctx.beginPath();ctx.arc(q.x,q.y,r,0,Math.PI*2);ctx.fill();
+  }
+}
+function drawHighlightWorld(p,r,color,alpha){
+  const q=worldToScreen(p);
+  ctx.save();ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(q.x,q.y,r,0,Math.PI*2);ctx.stroke();
+  ctx.globalAlpha=Math.min(.18,alpha*.18);ctx.fillStyle=color;ctx.beginPath();ctx.arc(q.x,q.y,r*1.8,0,Math.PI*2);ctx.fill();ctx.restore();
+}
+function renderPoints(from=0){
+  for(let i=from;i<points.length;i++) drawPointWorld(points[i]);
+  lastRenderIndex=points.length;
+}
+function renderAll(){
+  clear(); drawPolygon(); renderPoints(0);
+  if(points.length===0) drawPointWorld(current,GW_BUFF_DARK,Math.max(1.5,pointRadius()+.7));
+  for(const h of highlights) drawHighlightWorld(h.p,h.r,h.color,h.alpha);
+  lastRenderIndex=points.length;
+}
+function appendStep(vertexIndex){
+  const r=getR(); const v=vertices[vertexIndex];
+  current={x:current.x+r*(v.x-current.x), y:current.y+r*(v.y-current.y)};
+  points.push({...current});
+  setPointText();
+}
+function fastBatchCount(){
+  const s=Number(speedSlider.value);
+  if(s<15)return 1; if(s<35)return 6; if(s<55)return 24; if(s<75)return 95; if(s<92)return 300; return 800;
+}
+function animateFast(){
+  if(!running)return;
+  const count=fastBatchCount();
+  for(let i=0;i<count;i++) appendStep(Math.floor(Math.random()*vertices.length));
+  renderPoints(lastRenderIndex);
+  raf=requestAnimationFrame(animateFast);
+}
+function animateSlow(timestamp){
+  if(!running)return;
+  if(!slowTimer) slowTimer=timestamp;
+  const elapsed=timestamp-slowTimer;
+  highlights=highlights.filter(h=>h.alpha>.03);
+  for(const h of highlights) h.alpha*=.87;
+  if(slowPhase===0){
+    pendingVertex=Math.floor(Math.random()*vertices.length);
+    highlights.push({p:{...current},r:12,color:GW_BUFF_DARK,alpha:1});
+    highlights.push({p:{...vertices[pendingVertex]},r:14,color:GW_LIGHT,alpha:1});
+    slowPhase=1; slowTimer=timestamp;
+  }else if(slowPhase===1 && elapsed>520){
+    appendStep(pendingVertex);
+    highlights.push({p:{...current},r:14,color:GW_BUFF_DARK,alpha:1});
+    slowPhase=2; slowTimer=timestamp;
+  }else if(slowPhase===2 && elapsed>520){
+    slowPhase=0; slowTimer=timestamp;
+  }
+  renderAll();
+  raf=requestAnimationFrame(animateSlow);
+}
+function beginAnimation(){
+  cancelAnimationFrame(raf);
+  resetView();
+  running=true;
+  animateBtn.textContent='Pause';
+  slowPhase=0; slowTimer=0; highlights=[];
+  renderAll();
+  raf=requestAnimationFrame(isSlow()?animateSlow:animateFast);
+}
+function pauseAnimation(){
+  running=false; cancelAnimationFrame(raf); animateBtn.textContent='Animate'; highlights=[]; renderAll();
+}
+function toggleAnimation(){running?pauseAnimation():beginAnimation();}
+function fullReset(){
+  pauseAnimation();
+  nInput.value=getN(); rInput.value=Number(getR()).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');
+  vertices=makeVertices(getN()); current=randomStart(); points=[]; lastRenderIndex=0; highlights=[]; resetView(); setPointText(); renderAll();
+}
+function resetForParameters(){fullReset();}
+
+function zoomAt(screenX,screenY,factor){
+  if(running)return;
+  const before=screenToWorld(screenX,screenY);
+  view.scale=clamp(view.scale*factor,.7,80);
+  const afterScreen=worldToScreen(before);
+  view.tx += screenX-afterScreen.x;
+  view.ty += screenY-afterScreen.y;
+  zoomNote.classList.add('show');
+  renderAll();
+}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function centerOfPointers(){
+  const arr=[...pointerState.pointers.values()];
+  return {x:(arr[0].x+arr[1].x)/2,y:(arr[0].y+arr[1].y)/2};
+}
+wrap.addEventListener('wheel',e=>{
+  if(running)return;
+  e.preventDefault();
+  const rect=canvas.getBoundingClientRect();
+  zoomAt(e.clientX-rect.left,e.clientY-rect.top,Math.exp(-e.deltaY*0.0012));
+},{passive:false});
+wrap.addEventListener('pointerdown',e=>{
+  if(running)return;
+  wrap.setPointerCapture(e.pointerId);
+  const rect=canvas.getBoundingClientRect();
+  const p={x:e.clientX-rect.left,y:e.clientY-rect.top};
+  pointerState.pointers.set(e.pointerId,p);
+  if(pointerState.pointers.size===1){pointerState.dragging=true;pointerState.lastX=p.x;pointerState.lastY=p.y;}
+  if(pointerState.pointers.size===2){
+    const arr=[...pointerState.pointers.values()];
+    pointerState.pinchDist=dist(arr[0],arr[1]); pointerState.pinchScale=view.scale; pointerState.pinchCenter=centerOfPointers();
+  }
+});
+wrap.addEventListener('pointermove',e=>{
+  if(running || !pointerState.pointers.has(e.pointerId))return;
+  const rect=canvas.getBoundingClientRect();
+  const p={x:e.clientX-rect.left,y:e.clientY-rect.top};
+  pointerState.pointers.set(e.pointerId,p);
+  if(pointerState.pointers.size===2){
+    const arr=[...pointerState.pointers.values()];
+    const c=centerOfPointers();
+    const factor=dist(arr[0],arr[1])/(pointerState.pinchDist||1);
+    view.scale=clamp(pointerState.pinchScale*factor,.7,80);
+    view.tx += c.x-(pointerState.pinchCenter?.x ?? c.x);
+    view.ty += c.y-(pointerState.pinchCenter?.y ?? c.y);
+    pointerState.pinchCenter=c;
+    zoomNote.classList.add('show');
+    renderAll();
+  }else if(pointerState.dragging){
+    view.tx += p.x-pointerState.lastX; view.ty += p.y-pointerState.lastY;
+    pointerState.lastX=p.x; pointerState.lastY=p.y;
+    zoomNote.classList.add('show');
+    renderAll();
+  }
+});
+function endPointer(e){
+  pointerState.pointers.delete(e.pointerId);
+  pointerState.dragging=false;
+  if(pointerState.pointers.size===1){
+    const p=[...pointerState.pointers.values()][0];
+    pointerState.dragging=true; pointerState.lastX=p.x; pointerState.lastY=p.y;
+  }
+}
+wrap.addEventListener('pointerup',endPointer); wrap.addEventListener('pointercancel',endPointer);
+
+optimalBtn.addEventListener('click',()=>{rInput.value=optimalRatio(getN()).toFixed(6);resetForParameters();});
+animateBtn.addEventListener('click',toggleAnimation);
+resetBtn.addEventListener('click',fullReset);
+nInput.addEventListener('change',resetForParameters);
+rInput.addEventListener('change',resetForParameters);
+speedSlider.addEventListener('input',()=>{if(running)beginAnimation();});
+sizeSlider.addEventListener('input',()=>{if(!running)renderAll();});
+
+let resizeTimer=0;
+window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(resizeCanvas,80);});
+vertices=makeVertices(getN()); current=randomStart(); setPointText(); resizeCanvas();
+})();
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 This is a browser-based app for exploring the **chaos game** on regular polygons.
 
-<https://relationshapez.github.io/chaosgame/>
+<https://relationshapez.github.io/chaos_game/>
 
 ## Files
 
